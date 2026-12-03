@@ -1,5 +1,6 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
+const scoreEl = document.getElementById("score");
 
 // Paleta oficial de 16 colores Commodore 64
 const C64 = {
@@ -28,6 +29,14 @@ const input = {
   action: false
 };
 
+// Estado general de partida
+let score = 0;
+let animClock = 0;
+
+function updateScoreHud() {
+  scoreEl.textContent = String(score).padStart(6, "0");
+}
+
 // Jugador (Spark)
 const player = {
   x: 152,
@@ -52,6 +61,59 @@ const platforms = [
   { x: 40, y: 62, w: 64, h: 6 },
   { x: 216, y: 62, w: 64, h: 6 }
 ];
+
+// Posibles puntos sobre los escalones/plataformas para las 4 cargas
+const CHARGE_SLOTS = [
+  { x: 63, y: 124 },
+  { x: 247, y: 124 },
+  { x: 155, y: 86 },
+  { x: 67, y: 46 },
+  { x: 243, y: 46 },
+  { x: 155, y: 172 }
+];
+
+let charges = [];
+
+function shuffleArray(list) {
+  const copy = [...list];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function spawnCharges() {
+  // Elegimos 4 posiciones distintas y entre 1 y 3 cargas encendidas al azar
+  const chosenSlots = shuffleArray(CHARGE_SLOTS).slice(0, 4);
+  const litCount = Math.floor(Math.random() * 3) + 1; // 1, 2 o 3 encendidas
+  const litFlags = shuffleArray([
+    ...Array(litCount).fill(true),
+    ...Array(4 - litCount).fill(false)
+  ]);
+
+  charges = chosenSlots.map((slot, idx) => {
+    const lit = litFlags[idx];
+    return {
+      x: slot.x,
+      y: slot.y,
+      w: 10,
+      h: 12,
+      lit,
+      points: lit ? 250 : 100,
+      collected: false
+    };
+  });
+}
+
+function rectsOverlap(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
 
 // Eventos de teclado
 window.addEventListener("keydown", (e) => {
@@ -97,6 +159,8 @@ bindButton("btnRight", "right");
 bindButton("btnAction", "action");
 
 function update(dt) {
+  animClock += dt;
+
   // Movimiento horizontal
   if (input.left && !input.right) {
     player.vx = -player.speed;
@@ -124,8 +188,9 @@ function update(dt) {
 
   // Aplicar movimiento
   player.x += player.vx * dt;
-  const prevY = player.y;
+  const prevBottom = player.y + player.h;
   player.y += player.vy * dt;
+  const nextBottom = player.y + player.h;
 
   // Límites laterales de pantalla
   if (player.x < 0) player.x = 0;
@@ -137,18 +202,63 @@ function update(dt) {
     player.vy = 0;
   }
 
-  // Colisión aterrizando sobre plataformas
+  // Colisión aterrizando sobre escalones/plataformas al caer (one-way desde arriba)
   player.onGround = false;
   if (player.vy >= 0) {
     for (const p of platforms) {
-      const withinX = player.x + player.w > p.x && player.x < p.x + p.w;
-      const crossedTop = prevY + player.h <= p.y && player.y + player.h >= p.y;
+      const withinX = player.x + player.w > p.x + 1 && player.x < p.x + p.w - 1;
+      const crossedTop = prevBottom <= p.y + 2 && nextBottom >= p.y;
       if (withinX && crossedTop) {
         player.y = p.y - player.h;
         player.vy = 0;
         player.onGround = true;
         break;
       }
+    }
+  }
+
+  // Recolección de cargas
+  for (const charge of charges) {
+    if (!charge.collected && rectsOverlap(player, charge)) {
+      charge.collected = true;
+      score += charge.points;
+      updateScoreHud();
+    }
+  }
+
+  // Si se recogieron las 4 cargas, se genera un nuevo reparto aleatorio
+  if (charges.every((c) => c.collected)) {
+    spawnCharges();
+  }
+}
+
+function drawCharges() {
+  const sparkFrame = Math.floor(animClock * 10) % 2 === 0;
+
+  for (const charge of charges) {
+    if (charge.collected) continue;
+
+    const cx = Math.round(charge.x);
+    const cy = Math.round(charge.y);
+
+    // Cuerpo de la carga
+    ctx.fillStyle = charge.lit ? C64.lightRed : C64.darkGrey;
+    ctx.fillRect(cx + 1, cy + 3, 8, 9);
+    ctx.fillStyle = charge.lit ? C64.red : C64.black;
+    ctx.fillRect(cx + 2, cy + 4, 6, 7);
+
+    // Brillo lateral
+    ctx.fillStyle = charge.lit ? C64.yellow : C64.lightGrey;
+    ctx.fillRect(cx + 2, cy + 5, 2, 3);
+
+    // Mecha superior
+    ctx.fillStyle = C64.white;
+    ctx.fillRect(cx + 4, cy + 1, 2, 2);
+
+    // Chispa animada si la mecha está encendida
+    if (charge.lit) {
+      ctx.fillStyle = sparkFrame ? C64.yellow : C64.white;
+      ctx.fillRect(cx + 3, cy - 1, 4, 3);
     }
   }
 }
@@ -158,13 +268,16 @@ function draw() {
   ctx.fillStyle = C64.blue;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Plataformas
+  // Plataformas / escalones
   for (const p of platforms) {
     ctx.fillStyle = C64.lightGreen;
     ctx.fillRect(p.x, p.y, p.w, p.h);
     ctx.fillStyle = C64.green;
     ctx.fillRect(p.x, p.y + 3, p.w, p.h - 3);
   }
+
+  // Cargas / bombas
+  drawCharges();
 
   // Personaje Spark (placeholder pixelado con propulsor encendido al planear)
   const isGliding = !player.onGround && player.vy > 0 && input.action;
@@ -181,6 +294,9 @@ function draw() {
     ctx.fillRect(Math.round(player.x) + 3, Math.round(player.y) + player.h, 6, 4);
   }
 }
+
+spawnCharges();
+updateScoreHud();
 
 let lastTime = performance.now();
 function loop(now) {
