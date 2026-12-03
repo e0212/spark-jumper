@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Spark Jumper — C64 Arcade Tribute</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-container">
+    <header class="hud-bar">
+      <span>SCORE: <strong id="score">00000</strong></span>
+      <span>ROUND: <strong id="round">01</strong></span>
+      <span>LIVES: <strong id="lives">3</strong></span>
+    </header>
+
+    <canvas id="gameCanvas" width="320" height="200"></canvas>
+
+    <section class="touch-controls" aria-label="Controles táctiles">
+      <div class="dpad">
+        <button id="btnLeft" type="button" aria-label="Izquierda">◀</button>
+        <button id="btnRight" type="button" aria-label="Derecha">▶</button>
+      </div>
+      <button id="btnAction" class="action-btn" type="button">SALTO / PLANEAR</button>
+    </section>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
